@@ -9,6 +9,8 @@ import { formatDistanceToNow } from "date-fns";
 import { useRouter } from "next/navigation";
 import { BsThreeDots } from "react-icons/bs";
 import UserAvatar from "../UserAvatar/UserAvatar";
+import ConfirmDialog from "../ConfirmDialog/ConfirmDialog";
+import { toast } from "sonner";
 
 // Adding or deleting a comment returns the post's new total (replies included);
 // pass it up so the post's comment count stays in step.
@@ -53,6 +55,7 @@ const Comment = ({
   const [loadingEdit, setLoadingEdit] = useState(false);
   const [loadingDelete, setLoadingDelete] = useState(false);
   const [loadingLike, setLoadingLike] = useState(false);
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
 
   // Safely initialize liked and likesCount
   const [liked, setLiked] = useState(
@@ -86,13 +89,13 @@ const Comment = ({
     setIsModalOpen(false);
   };
 
-  const handleDeleteComment = async () => {
-    if (
-      !window.confirm(
-        "Are you sure you want to delete this comment? This action cannot be undone."
-      )
-    )
-      return;
+  // Menu "Delete" asks first, in-app rather than with window.confirm (#73)
+  const handleDeleteComment = () => {
+    setIsModalOpen(false);
+    setConfirmDeleteOpen(true);
+  };
+
+  const deleteComment = async () => {
     setLoadingDelete(true);
     try {
       const { data } = await api.delete(`/comment/comments/${comment.id}`, {
@@ -104,16 +107,17 @@ const Comment = ({
         removeCommentFromState(prevComments, comment.id)
       );
       reportCommentCount(onCountChange, data);
-      setIsModalOpen(false);
+      toast.success("Comment deleted");
     } catch (error) {
       console.error("Error deleting comment:", error);
-      alert(
+      toast.error(
         error.response?.status === 403
           ? "You are not authorized to delete this comment."
           : "Failed to delete comment."
       );
     } finally {
       setLoadingDelete(false);
+      setConfirmDeleteOpen(false);
     }
   };
 
@@ -128,7 +132,7 @@ const Comment = ({
 
   const handleSaveEdit = async () => {
     if (!editedComment.trim()) {
-      alert("Comment cannot be empty.");
+      toast.error("Comment cannot be empty.");
       return;
     }
     setLoadingEdit(true);
@@ -148,7 +152,7 @@ const Comment = ({
       setIsEditing(false);
     } catch (error) {
       console.error("Error updating comment:", error);
-      alert("Failed to update comment.");
+      toast.error("Failed to update comment.");
     } finally {
       setLoadingEdit(false);
     }
@@ -175,11 +179,11 @@ const Comment = ({
           },
         }
       );
-      alert("Comment has been reported for moderation");
+      toast.success("Comment has been reported for moderation");
       setIsModalOpen(false);
     } catch (error) {
       console.error("Error reporting comment:", error);
-      alert("Failed to report comment.");
+      toast.error("Failed to report comment.");
     } finally {
       setLoadingDelete(false);
     }
@@ -276,7 +280,7 @@ const Comment = ({
       setLikesCount(response.data.likes);
     } catch (error) {
       console.error("Error liking the comment:", error);
-      alert("Failed to like comment.");
+      toast.error("Failed to like comment.");
     } finally {
       setLoadingLike(false);
     }
@@ -301,7 +305,7 @@ const Comment = ({
       return;
     }
     try {
-      const res = await api.get(`/comment/comments/users/search?query=${encodeURIComponent(query)}`, {
+      const res = await api.get(`/comment/comments/users/search?query=${encodeURIComponent(query)}&postId=${postId}`, {
         headers: { Authorization: `Bearer ${localStorage.getItem("authToken")}` },
       });
       setMentionSuggestions(res.data || []);
@@ -351,6 +355,8 @@ const Comment = ({
         {
           content: replyComment,
           parentCommentId: parentId,
+          // The thread stays under parentId; the server addresses the reply to this comment's author
+          replyToCommentId: comment.id,
           mentions: mentions.map((m) => m._id),
         },
         {
@@ -369,7 +375,7 @@ const Comment = ({
       setIsViewReplies(true);
     } catch (error) {
       console.error("Error adding comment", error);
-      alert("Failed to add reply.");
+      toast.error("Failed to add reply.");
     } finally {
       setLoadingReply(false);
     }
@@ -712,6 +718,15 @@ const Comment = ({
           ))}
         </div>
       )}
+
+      <ConfirmDialog
+        open={confirmDeleteOpen}
+        onOpenChange={setConfirmDeleteOpen}
+        title="Delete this comment?"
+        description="This can't be undone. Replies to it are removed too."
+        busy={loadingDelete}
+        onConfirm={deleteComment}
+      />
     </>
   );
 };
@@ -786,7 +801,7 @@ const CommentSection = ({ postId, author, className, isModeratorView = false, on
       return;
     }
     try {
-      const res = await api.get(`/comment/comments/users/search?query=${encodeURIComponent(query)}`, {
+      const res = await api.get(`/comment/comments/users/search?query=${encodeURIComponent(query)}&postId=${postId}`, {
         headers: { Authorization: `Bearer ${localStorage.getItem("authToken")}` },
       });
       setMentionSuggestions(res.data || []);
@@ -840,7 +855,7 @@ const CommentSection = ({ postId, author, className, isModeratorView = false, on
       )
       .then((response) => {
         if (!response.data.comment) {
-          alert("Failed to add comment");
+          toast.error("Failed to add comment");
           return;
         }
         const newData = {
@@ -863,7 +878,7 @@ const CommentSection = ({ postId, author, className, isModeratorView = false, on
       })
       .catch((error) => {
         console.error("Error adding comment", error);
-        alert("Failed to add comment.");
+        toast.error("Failed to add comment.");
       })
       .finally(() => {
         setLoading(false);

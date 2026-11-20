@@ -932,14 +932,15 @@ module.exports.updateProfile = async (req, res) => {
       name,
       description,
       category,
-      email,
       country,
       dob,
       accountType,
     } = req.body;
 
-    // Fetch user with profile and community populated
+    // Fetch user with profile and community populated. email is select:false; the
+    // OnboardingProfile fallback below needs the real one now that the form can't supply it
     const user = await User.findById(req.userId)
+      .select("+email")
       .populate("profile")
       .populate("createdCommunity");
 
@@ -980,7 +981,8 @@ module.exports.updateProfile = async (req, res) => {
 
     // Update user fields
     user.name = name || user.name;
-    user.email = email || user.email;
+    // email is deliberately not updated here: it's the Clerk-verified sign-in email that
+    // billing and account linking rely on, and this form saved any string (#71/#83)
     user.country = country || user.country;
 
     // Update profile fields

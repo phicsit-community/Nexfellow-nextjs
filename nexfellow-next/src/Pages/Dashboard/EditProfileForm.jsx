@@ -166,7 +166,9 @@ const EditProfileForm = () => {
       options: Country.getAllCountries().map((c) => c.name),
     },
     username: { label: "User Name", type: "text", required: true },
-    email: { label: "Email", type: "email", required: true },
+    // Sign-in email comes from Clerk (verified); billing and account linking rely on it,
+    // so this form shows it but can't change it (#71/#83)
+    email: { label: "Email", type: "email", disabled: true },
     category: {
       label: "Category",
       type: "select",
@@ -176,7 +178,8 @@ const EditProfileForm = () => {
     dob: {
       label: "Date of Birth",
       type: "date",
-      required: true,
+      // Optional: the asterisk showed but nothing enforced it, and most accounts have no DOB (#82)
+      required: false,
       value: formData.dob,
       onChange: (date) => {
         const adjustedDate = date
@@ -514,6 +517,7 @@ const EditProfileForm = () => {
 
       const data = new FormData();
       Object.keys(formData).forEach((key) => {
+        if (key === "email") return; // read-only: the server ignores it anyway
         let value = formData[key];
         if (key === "username") value = sanitizedUsername;
         if (value !== null && value !== "") {
@@ -1084,6 +1088,11 @@ const EditProfileForm = () => {
                               required={field.required}
                               disabled={field.disabled || false}
                             />
+                            {key === "email" && (
+                              <span className={styles.fieldNote}>
+                                Your sign-in email. It can&apos;t be changed here.
+                              </span>
+                            )}
                             {key === "username" && (
                               <div
                                 className={`${styles.usernameStatus} ${usernameStatus.checking

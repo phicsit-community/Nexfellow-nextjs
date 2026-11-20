@@ -637,7 +637,8 @@ export default function Premium() {
           </h1>
 
           {/* Billing toggle */}
-          <div style={{ display: "inline-flex", alignItems: "center", gap: 10 }}>
+          {/* wrap: on phones the savings pill ran off the right edge */}
+          <div style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", flexWrap: "wrap", gap: 10 }}>
             <div style={{
               display: "inline-flex",
               alignItems: "center",

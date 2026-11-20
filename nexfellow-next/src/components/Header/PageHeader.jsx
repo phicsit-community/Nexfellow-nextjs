@@ -16,6 +16,7 @@ const PAGE_TITLES = {
   "/buildersmap": "Builders Map",
   "/inbox": "Inbox",
   "/wallet": "Wallet",
+  "/premium": "Premium",
   "/search": "Search",
 };
 

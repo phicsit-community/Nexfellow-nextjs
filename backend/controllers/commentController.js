@@ -28,19 +28,26 @@ async function userIsContentAdminOrOwner(communityId, userId) {
 
 // Create a new comment or reply with mentions support
 exports.createComment = async (req, res) => {
-  const { content, parentCommentId, mentions } = req.body; // mentions array added
+  const { content, parentCommentId, replyToCommentId, mentions } = req.body; // mentions array added
   const { postId } = req.params;
 
   try {
     const post = await Post.findById(postId).populate("author");
     if (!post) return res.status(404).json({ message: "Post not found" });
 
-    // Prepare content with @username prefix if replying to a comment
+    // Threads are one level deep: a reply to a reply is stored under the thread's root
+    // (parentCommentId), but it's addressed to the reply that was answered (replyToCommentId).
     let replyContent = content;
+    let repliedTo = null;
     if (parentCommentId) {
-      const parentComment = await Comment.findById(parentCommentId).populate("author", "username");
-      if (parentComment && parentComment.author && parentComment.author.username) {
-        replyContent = `replying to ${parentComment.author.username}: ${content}`;
+      if (replyToCommentId && mongoose.Types.ObjectId.isValid(replyToCommentId)) {
+        repliedTo = await Comment.findOne({ _id: replyToCommentId, post: postId }).populate("author", "username");
+      }
+      if (!repliedTo) {
+        repliedTo = await Comment.findById(parentCommentId).populate("author", "username");
+      }
+      if (repliedTo?.author?.username) {
+        replyContent = `replying to ${repliedTo.author.username}: ${content}`;
       }
     }
 
@@ -64,15 +71,16 @@ exports.createComment = async (req, res) => {
       if (!parentComment)
         return res.status(404).json({ message: "Parent comment not found" });
 
-      // Notify parent comment author if different user (reply notification)
-      if (!parentComment.author.equals(req.user._id)) {
+      // Notify the author of the comment that was answered, if different user (reply notification)
+      const repliedToAuthor = repliedTo?.author?._id || parentComment.author;
+      if (!repliedToAuthor.equals(req.user._id)) {
         const postLink = `${process.env.SITE_URL}/post/${postId}`;
         await NotificationService.createAndSendNotification({
           title: "Comment reply",
           message: `${req.user.username} replied to your comment: "${content}" <a href="${postLink}" target="_blank" style="color: #007bff; text-decoration: underline;">View Post</a>`,
           senderId: req.user._id,
           senderModel: "User",
-          recipients: [parentComment.author],
+          recipients: [repliedToAuthor],
           postId,
           type: "system",
           priority: "normal",
@@ -448,13 +456,32 @@ exports.searchUsersForMention = async (req, res) => {
       return res.json([]);
     }
 
-    // Case-insensitive partial match on username or name
-    const regex = new RegExp(query, "i");
-    const users = await require("../models/userModel").find({
-      $or: [{ username: regex }, { name: regex }],
-    })
-      .select("username name picture") // minimal fields needed for mention UI
-      .limit(10);
+    const User = require("../models/userModel");
+    const fields = "username name picture"; // minimal fields needed for mention UI
+    // User input goes into a regex: escape it ("@(" used to throw a 500)
+    const q = query.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const contains = new RegExp(q, "i");
+    const prefix = new RegExp(`^${q}`, "i");
+
+    // A plain "contains" query capped at 10 dropped the exact match whenever ten other
+    // usernames merely contained the text (@Aditya missed "Aditya", #72). Rank instead:
+    // the post's author, exact username, username/name prefix, then anything containing it.
+    const { postId } = req.query;
+    const [post, exact, starts, rest] = await Promise.all([
+      postId && mongoose.Types.ObjectId.isValid(postId)
+        ? Post.findById(postId).select("author").populate("author", fields)
+        : null,
+      User.find({ username: new RegExp(`^${q}$`, "i") }).select(fields).limit(10),
+      User.find({ $or: [{ username: prefix }, { name: prefix }] }).select(fields).limit(10),
+      User.find({ $or: [{ username: contains }, { name: contains }] }).select(fields).limit(10),
+    ]);
+    const author = post?.author;
+    const authorMatches = author && (contains.test(author.username || "") || contains.test(author.name || ""));
+
+    const seen = new Set();
+    const users = [...(authorMatches ? [author] : []), ...exact, ...starts, ...rest]
+      .filter((u) => !seen.has(String(u._id)) && seen.add(String(u._id)))
+      .slice(0, 10);
 
     res.json(users);
   } catch (error) {

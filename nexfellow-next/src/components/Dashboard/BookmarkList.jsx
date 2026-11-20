@@ -7,6 +7,7 @@ import { FiSearch, FiChevronDown } from "react-icons/fi";
 import { LuArrowDownUp } from "react-icons/lu";
 import { ThreeDots } from "react-loader-spinner";
 import api from "../../lib/axios";
+import { toast } from "sonner";
 import BookmarkPostCard from "./BookmarkPostCard";
 import BookmarkContestCard from "./BookmarkContestCard";
 import BookmarkCommunityCard from "./BookmarkCommunityCard";
@@ -93,7 +94,6 @@ const BookmarkList = () => {
                     withCredentials: true,
                 });
                 setItems(res.data.bookmarks || []);
-                console.log("Fetched bookmarks:", res.data.bookmarks);
             } catch (err) {
                 setError(
                     err?.response?.data?.message ||
@@ -105,6 +105,18 @@ const BookmarkList = () => {
         };
         fetchBookmarks();
     }, [category]);
+
+    const removeBookmark = async (item) => {
+        try {
+            await api.delete(`/bookmarks/${item.itemType}/${item.bookmarkItem._id}`);
+        } catch (err) {
+            toast.error(err?.response?.data?.message || "Couldn't remove it. Please try again.");
+            throw err;
+        }
+        setItems((prev) => prev.filter((i) => i._id !== item._id));
+        setCounts((prev) => ({ ...prev, [category]: Math.max(0, prev[category] - 1) }));
+        toast.info("Removed from saved");
+    };
 
     // Filter and sort items
     const filteredItems = items
@@ -276,6 +288,7 @@ const BookmarkList = () => {
                                 data={data}
                                 bookmark={item}
                                 path={CATEGORY_MAP[category].path}
+                                onRemove={() => removeBookmark(item)}
                             />
                         );
                     })}

@@ -1063,3 +1063,10 @@
     color: #dc3545;
   }
 }
+/* Read-only field explanation (email, #71/#83) */
+.fieldNote {
+  display: block;
+  margin-top: 6px;
+  font-size: 12px;
+  color: gray;
+}

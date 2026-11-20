@@ -133,6 +133,20 @@
     word-break: break-word;
 }
 
+.feedBookmarkBtn {
+    background: none;
+    border: 0;
+    padding: 0;
+    align-self: flex-start;
+    display: flex;
+    cursor: pointer;
+}
+
+.feedBookmarkBtn:disabled {
+    cursor: wait;
+    opacity: 0.5;
+}
+
 .feedBookmarkIcon {
     color: var(--color-primary);
     font-size: 1.3rem;

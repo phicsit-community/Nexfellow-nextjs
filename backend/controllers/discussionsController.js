@@ -317,7 +317,8 @@ const searchUsers = async (req, res) => {
     }
 
     // Case-insensitive partial match on username or name
-    const regex = new RegExp(query, "i");
+    // Escape user input before building a regex ("(" used to throw a 500)
+    const regex = new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
 
     const users = await User.find({
       $or: [{ username: regex }, { name: regex }],

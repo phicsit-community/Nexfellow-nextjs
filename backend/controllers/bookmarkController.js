@@ -37,8 +37,9 @@ module.exports = {
         itemType,
       });
 
+      // Idempotent: a client whose icon is out of date still ends up saved, not stuck on an error
       if (existingBookmark) {
-        return res.status(400).json({ message: "Already bookmarked" });
+        return res.status(200).json({ message: "Already bookmarked" });
       }
 
       const newBookmark = new Bookmark({
@@ -64,20 +65,24 @@ module.exports = {
       itemType = normalizeItemType(itemType);
       const userId = req.user._id;
 
-      const bookmark = await Bookmark.findOneAndDelete({
+      // deleteMany: there's no unique index, so a double-click race can leave duplicates behind
+      const { deletedCount } = await Bookmark.deleteMany({
         user: userId,
         bookmarkItem: itemId,
         itemType,
       });
 
-      if (!bookmark) {
-        return res.status(404).json({ message: "Bookmark not found" });
+      // Idempotent: already gone is the state the client asked for
+      if (!deletedCount) {
+        return res.status(200).json({ message: "Bookmark removed" });
       }
 
       const ItemModel = modelMap[itemType];
-      await ItemModel.findByIdAndUpdate(itemId, {
-        $inc: { bookmarkCounter: -1 },
-      });
+      if (ItemModel) {
+        await ItemModel.findByIdAndUpdate(itemId, {
+          $inc: { bookmarkCounter: -deletedCount },
+        });
+      }
 
       res.status(200).json({ message: "Bookmark removed" });
     } catch (error) {
@@ -165,7 +170,8 @@ module.exports = {
         };
 
         const bookmarks = await Bookmark.find(filter).populate(populateObj);
-        return res.status(200).json({ bookmarks });
+        // Item deleted since it was saved: nothing to show, and no id left to unsave it by
+        return res.status(200).json({ bookmarks: bookmarks.filter((b) => b.bookmarkItem) });
       }
 
       const bookmarks = await Bookmark.find(filter)

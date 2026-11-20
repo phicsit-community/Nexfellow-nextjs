@@ -555,6 +555,15 @@
   gap: 10px;
 }
 
+/* Long names ("TRUSTLINE") overflowed the card at mid widths: let the text column shrink and wrap (#92) */
+.lps-pod-product > div:last-child {
+  min-width: 0;
+}
+.lps-pod-name,
+.lps-pod-tagline {
+  overflow-wrap: anywhere;
+}
+
 .lps-pod-icon {
   width: 44px;
   height: 44px;
@@ -599,7 +608,8 @@
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
-  color: var(--tx);
+  /* The button is white in both themes; var(--tx) turned white-on-white in dark mode */
+  color: #111827;
   font-family: var(--font-sans);
   outline: none;
   transition: opacity 0.13s;
@@ -1411,6 +1421,8 @@
 }
 
 .dpv-vote-badge {
+  font: inherit;
+  color: inherit;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -2351,15 +2363,6 @@
 .dpv-submit-review-btn:hover:not(:disabled) { opacity: 0.88; }
 .dpv-submit-review-btn:disabled { opacity: 0.5; cursor: not-allowed; }
 
-.dpv-review-done {
-  font-size: 13px;
-  color: var(--T);
-  background: var(--Tbg);
-  border-radius: 8px;
-  padding: 12px 14px;
-  font-weight: 500;
-}
-
 /* ════════════════════════ MOBILE — 768px ════════════════════════ */
 @media (max-width: 768px) {
   /* Collapse outer two-column grid to single column; hide sidebar */
@@ -2522,4 +2525,15 @@
   .dpv-stat-n {
     font-size: 22px;
   }
+}
+
+/* Avatars and names that open a profile (#69) */
+.dpv-profile-link {
+  color: inherit;
+  text-decoration: none;
+  flex-shrink: 0;
+}
+a.dpv-profile-link:hover .dpv-builder-name,
+a.dpv-profile-link:hover:not(:has(.dpv-review-av, .dpv-reply-av, img)) {
+  text-decoration: underline;
 }

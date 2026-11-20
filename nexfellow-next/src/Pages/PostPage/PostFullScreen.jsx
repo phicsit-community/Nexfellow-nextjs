@@ -37,6 +37,8 @@ import { toast } from "sonner";
 import { getProfilePath } from "../../utils/profilePath";
 import { useSwipeable } from "react-swipeable";
 import { Bookmark, Heart, MessageCircle } from "lucide-react";
+import usePostBookmark from "../../hooks/usePostBookmark";
+import { isSelf } from "../../utils/currentUser";
 
 const PostFullScreen = () => {
   const params = useParams();
@@ -58,8 +60,7 @@ const PostFullScreen = () => {
   const [reportModalOpen, setReportModalOpen] = useState(false);
   const [muteModalOpen, setMuteModalOpen] = useState(false);
   const [blockModalOpen, setBlockModalOpen] = useState(false);
-  const [bookmarked, setBookmarked] = useState(false);
-  const [bookmarkLoading, setBookmarkLoading] = useState(false);
+  const { bookmarked, loading: bookmarkLoading, toggle: handleBookmark } = usePostBookmark(postId);
   const [carouselHovered, setCarouselHovered] = useState(false);
 
   useEffect(() => {
@@ -203,50 +204,6 @@ const PostFullScreen = () => {
     }
   };
 
-  useEffect(() => {
-    const fetchBookmarkStatus = async () => {
-      try {
-        const res = await api.get("/bookmarks/user?itemType=Post");
-        const found = Array.isArray(res.data.bookmarks)
-          ? res.data.bookmarks.some(
-            (bm) =>
-              bm.bookmarkItem &&
-              (bm.bookmarkItem._id === postId ||
-                bm.bookmarkItem.id === postId)
-          )
-          : false;
-        setBookmarked(found);
-      } catch (error) {
-        console.error("Error fetching bookmark status:", error);
-        toast.error("Failed to fetch bookmark status. Please try again.");
-      }
-    };
-    fetchBookmarkStatus();
-  }, [postId]);
-
-  const handleBookmark = async () => {
-    if (bookmarkLoading) return;
-    setBookmarkLoading(true);
-    try {
-      if (!bookmarked) {
-        await api.post(`/bookmarks/Post/${post._id}`);
-        setBookmarked(true);
-        toast.success("Post bookmarked!");
-      } else {
-        await api.delete(`/bookmarks/Post/${post._id}`);
-        setBookmarked(false);
-        toast.info("Bookmark removed!");
-      }
-    } catch (error) {
-      toast.error(
-        error.response?.data?.message ||
-        "Something went wrong. Please try again."
-      );
-    } finally {
-      setBookmarkLoading(false);
-    }
-  };
-
   const handleUnblock = async () => {
     if (!post?.author?._id) return;
 
@@ -357,18 +314,23 @@ const PostFullScreen = () => {
           <IoEyeOffOutline />
           <span>{isHidden ? "Unhide this post" : "Hide this post"}</span>
         </button>
-        <button className={styles.optionItem} onClick={handleMuteUser}>
-          <IoVolumeMuteOutline />
-          <span>Mute {post?.author?.name}</span>
-        </button>
-        <button className={styles.optionItem} onClick={handleBlockUser}>
-          <IoBanOutline />
-          <span>Block {post?.author?.name}</span>
-        </button>
-        <button className={styles.optionItem} onClick={handleReportPost}>
-          <AiOutlineExclamationCircle />
-          <span>Report post</span>
-        </button>
+        {/* Muting, blocking or reporting yourself makes no sense (#66) */}
+        {!isSelf(post?.author?._id) && (
+          <>
+            <button className={styles.optionItem} onClick={handleMuteUser}>
+              <IoVolumeMuteOutline />
+              <span>Mute {post?.author?.name}</span>
+            </button>
+            <button className={styles.optionItem} onClick={handleBlockUser}>
+              <IoBanOutline />
+              <span>Block {post?.author?.name}</span>
+            </button>
+            <button className={styles.optionItem} onClick={handleReportPost}>
+              <AiOutlineExclamationCircle />
+              <span>Report post</span>
+            </button>
+          </>
+        )}
       </div>
     );
   };

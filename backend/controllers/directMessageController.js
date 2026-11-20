@@ -730,27 +730,40 @@ exports.searchUsers = async (req, res) => {
     const blockedByIds = usersWhoBlockedMe.map((u) => u._id);
     const allBlockedIds = [...blockedIds, ...blockedByIds, userId];
 
-    const users = await User.find({
-      $and: [
-        { _id: { $nin: allBlockedIds } },
-        {
-          $or: [
-            { name: { $regex: query, $options: "i" } },
-            { username: { $regex: query, $options: "i" } },
-          ],
-        },
-      ],
-    })
-      .select(
-        "name username picture verified verificationBadge communityBadge " +
-        "isCommunityAccount privacySettings createdCommunity"
-      )
-      .populate({
-        path: "createdCommunity",
-        model: "Community",
-        select: "_id",
+    // Escaped: raw input in $regex made "(" a 500
+    const q = query.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const findMatching = (pattern) =>
+      User.find({
+        $and: [
+          { _id: { $nin: allBlockedIds } },
+          {
+            $or: [
+              { name: { $regex: pattern, $options: "i" } },
+              { username: { $regex: pattern, $options: "i" } },
+            ],
+          },
+        ],
       })
-      .limit(20);
+        .select(
+          "name username picture verified verificationBadge communityBadge " +
+          "isCommunityAccount privacySettings createdCommunity"
+        )
+        .populate({
+          path: "createdCommunity",
+          model: "Community",
+          select: "_id",
+        })
+        .collation({ locale: "en", strength: 2 }) // case-insensitive A→Z
+        .sort({ name: 1 })
+        .limit(20);
+
+    // Results came back in storage order (#78). Names/usernames starting with the query
+    // first, then the rest, each A→Z.
+    const [startsWith, contains] = await Promise.all([findMatching(`^${q}`), findMatching(q)]);
+    const seen = new Set();
+    const users = [...startsWith, ...contains]
+      .filter((u) => !seen.has(String(u._id)) && seen.add(String(u._id)))
+      .slice(0, 20);
 
     const filteredUsers = users.filter(
       (u) => !u.privacySettings || u.privacySettings.allowDirectMessages !== false

@@ -52,6 +52,25 @@ function assertValidId(id) {
     throw new ExpressError("Invalid ID", 400);
 }
 
+// Links shown on Launches must go somewhere real. The model's /^https?:\/\/.+/ accepts
+// "https://aa", which sent "Visit Website" to a site the maker never entered (#76).
+function isPublicUrl(value) {
+  try {
+    const url = new URL(value);
+    return (url.protocol === "https:" || url.protocol === "http:") && url.hostname.includes(".");
+  } catch {
+    return false;
+  }
+}
+
+// Empty is fine (drafts are partial); anything else must be a real link.
+function assertLinks(body) {
+  if (body.productUrl && !isPublicUrl(body.productUrl))
+    throw new ExpressError("Enter a valid product URL, like https://focusdock.app", 400);
+  if (body.demoVideo && !isPublicUrl(body.demoVideo))
+    throw new ExpressError("Enter a valid demo video URL, like https://loom.com/share/…", 400);
+}
+
 // POST /products
 const createProduct = async (req, res) => {
   const {
@@ -65,6 +84,8 @@ const createProduct = async (req, res) => {
     productUrl,
     demoVideo,
   } = req.body;
+
+  assertLinks(req.body);
 
   if (feedbackFocus) {
     if (!Array.isArray(feedbackFocus))
@@ -251,6 +272,8 @@ const updateProduct = async (req, res) => {
   if (product.status === "archived")
     throw new ExpressError("Cannot edit an archived product", 400);
 
+  assertLinks(req.body);
+
   if (req.body.feedbackFocus !== undefined) {
     if (!Array.isArray(req.body.feedbackFocus))
       throw new ExpressError("feedbackFocus must be an array", 400);
@@ -327,6 +350,7 @@ const submitProduct = async (req, res) => {
     const missing = [];
     if (!product.tagline) missing.push("tagline");
     if (!product.productUrl) missing.push("product URL");
+    else if (!isPublicUrl(product.productUrl)) missing.push("a valid product URL");
     if (!product.category) missing.push("category");
     if (!product.buildStage) missing.push("build stage");
     if (!product.feedbackFocus?.length) missing.push("feedback focus");

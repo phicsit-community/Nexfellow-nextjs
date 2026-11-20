@@ -339,9 +339,10 @@ class NotificationController {
 
       let populatedNotification = notification;
       if (notification && notification.senderModel !== "System") {
+        // username: the modal links the sender's profile and opens chats with them (#84)
         populatedNotification = await Notification.populate(notification, {
           path: "sender",
-          select: "name picture",
+          select: "name picture username isCommunityAccount createdCommunity",
         });
       }
 

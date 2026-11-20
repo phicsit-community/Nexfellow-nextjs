@@ -34,6 +34,11 @@ import api from "../../lib/axios";
 import ShareIcon from "../ShareIcon/ShareIcon";
 import { getProfilePath } from "../../utils/profilePath";
 import { Bookmark, BookMarked, Heart, MessageCircle } from "lucide-react";
+import usePostBookmark from "../../hooks/usePostBookmark";
+import { isSelf } from "../../utils/currentUser";
+
+// Feed menus (Newest, Trending, Search, Joined) all pass these; none make sense on your own post (#66)
+const NOT_ON_OWN_POST = new Set(["Mute", "Block", "Report"]);
 
 function Post({ post, isModeratorView, options, isPinned = false, alwaysPopoverBelow = false, onNavigateToPost }) {
   const [likeCount, setLikeCount] = useState(post.likeCount);
@@ -49,8 +54,7 @@ function Post({ post, isModeratorView, options, isPinned = false, alwaysPopoverB
   const [communityDescription, setCommunityDescription] = useState("");
   const [shareCount, setShareCount] = useState(post.shares);
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [bookmarked, setBookmarked] = useState(post.isBookmarked || false); // Adjust based on your API
-  const [bookmarkLoading, setBookmarkLoading] = useState(false);
+  const { bookmarked, loading: bookmarkLoading, toggle: handleBookmark } = usePostBookmark(post._id, post.isBookmarked);
   const [position, setPosition] = useState({ top: 0, left: 0 });
   const [currentImage, setCurrentImage] = useState(0);
   const [carouselHovered, setCarouselHovered] = useState(false);
@@ -188,50 +192,6 @@ function Post({ post, isModeratorView, options, isPinned = false, alwaysPopoverB
       setIsLiked(true);
       setLikeCount((prev) => prev + 1);
       console.error("Unlike failed", error);
-    }
-  };
-
-  useEffect(() => {
-    const fetchBookmarkStatus = async () => {
-      try {
-        const res = await api.get("/bookmarks/user?itemType=Post");
-        const found = Array.isArray(res.data.bookmarks)
-          ? res.data.bookmarks.some(
-            (bm) =>
-              bm.bookmarkItem &&
-              (bm.bookmarkItem._id === post._id ||
-                bm.bookmarkItem.id === post._id)
-          )
-          : false;
-        setBookmarked(found);
-      } catch (error) {
-        console.error("Error fetching bookmark status:", error);
-        toast.error("Failed to fetch bookmark status. Please try again.");
-      }
-    };
-    fetchBookmarkStatus();
-  }, [post._id]);
-
-  const handleBookmark = async () => {
-    if (bookmarkLoading) return;
-    setBookmarkLoading(true);
-    try {
-      if (!bookmarked) {
-        await api.post(`/bookmarks/Post/${post._id}`);
-        setBookmarked(true);
-        toast.success("Post bookmarked!");
-      } else {
-        await api.delete(`/bookmarks/Post/${post._id}`);
-        setBookmarked(false);
-        toast.info("Bookmark removed!");
-      }
-    } catch (error) {
-      toast.error(
-        error.response?.data?.message ||
-        "Something went wrong. Please try again."
-      );
-    } finally {
-      setBookmarkLoading(false);
     }
   };
 
@@ -455,7 +415,11 @@ function Post({ post, isModeratorView, options, isPinned = false, alwaysPopoverB
           </div>
           {isModalOpen && (
             <Modal
-              options={options}
+              options={
+                isSelf(post.author?._id)
+                  ? options?.filter((o) => !NOT_ON_OWN_POST.has(o.label))
+                  : options
+              }
               onClose={() => setIsModalOpen(false)}
               position={position}
             />

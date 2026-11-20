@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
-import Link from "next/link";
 import FadeIn from "../shared/FadeIn";
 import { T, BG, CARD, MUTED, TEXT, BORDER, BORDER2, DARKER } from "../shared/tokens";
 import styles from "./LandingTestimonials.module.css";
@@ -102,7 +101,7 @@ export default function LandingTestimonials() {
                     <div style={{ color: MUTED, fontSize: 13 }}>India Hacker, SaaS Builder</div>
                   </div>
                 </div>
-                <Link href="#" style={{ color: T, fontSize: 13, textDecoration: "none", fontWeight: 500, whiteSpace: "nowrap" }}>Read Full Case Study →</Link>
+                {/* "Read Full Case Study →" removed: it was href="#" and no case study page exists (#79) */}
               </div>
             </div>
           </FadeIn>

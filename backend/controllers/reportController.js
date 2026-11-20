@@ -23,6 +23,9 @@ exports.createReport = async (req, res) => {
     if (!authorId || !category) {
       return res.status(400).json({ message: "Missing required fields" });
     }
+    if (String(authorId) === String(reporterId)) {
+      return res.status(400).json({ message: "You cannot report yourself" });
+    }
 
     // For Post reports, postId is required
     if (type === "Post" && !postId) {
@@ -293,6 +296,9 @@ exports.reportUser = async (req, res) => {
     // Validate required fields
     if (!targetUserId || !category) {
       return res.status(400).json({ message: "Missing required fields" });
+    }
+    if (String(targetUserId) === String(reporterId)) {
+      return res.status(400).json({ message: "You cannot report yourself" });
     }
 
     // Create new report object

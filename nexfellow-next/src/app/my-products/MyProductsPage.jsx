@@ -2,6 +2,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import Link from 'next/link';
+import { useRouter, useSearchParams } from 'next/navigation';
 import PrivateLayout from '../../layouts/PrivateLayout';
 import {
   Plus, Rocket, FileBarChart, Trash2, ChevronDown, MoreHorizontal,
@@ -1675,6 +1676,15 @@ export default function MyProductsPage() {
   const [reloadKey,   setReloadKey]   = useState(0);
   const [pendingDelete, setPendingDelete] = useState(null);
   const [deleteLoading, setDeleteLoading] = useState(false);
+  const router = useRouter();
+  const searchParams = useSearchParams();
+
+  // /launches "Submit to Launches" deep-links here with ?new=1; drop the param so a refresh doesn't reopen it
+  useEffect(() => {
+    if (searchParams.get('new') !== '1') return;
+    setSubmissionModal({ product: null });
+    router.replace('/my-products', { scroll: false });
+  }, [searchParams, router]);
 
   useEffect(() => {
     const load = async () => {

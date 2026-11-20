@@ -322,6 +322,13 @@
   color: white;
 }
 
+.footerActions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
 .closeButton:hover {
   background-color: rgb(15, 133, 120);
 }

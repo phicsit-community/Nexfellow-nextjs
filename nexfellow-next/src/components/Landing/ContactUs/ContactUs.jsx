@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { Zap, MessageSquareText, Heart, Clock, Globe, ArrowRight, Send } from "lucide-react";
 import { toast } from "sonner";
 import api from "@/lib/axios";
@@ -22,6 +23,13 @@ const INFO = [
 export default function ContactUs() {
   const [form, setForm] = useState(INITIAL);
   const [sending, setSending] = useState(false);
+  const searchParams = useSearchParams();
+
+  // Footer "Report a bug" / "Request a feature" link here with ?subject=
+  useEffect(() => {
+    const subject = searchParams.get("subject");
+    if (subject) setForm((f) => (f.subject ? f : { ...f, subject: subject.slice(0, 100) }));
+  }, [searchParams]);
 
   const handleChange = (e) => setForm((f) => ({ ...f, [e.target.name]: e.target.value }));
 

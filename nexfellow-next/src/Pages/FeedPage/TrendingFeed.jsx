@@ -18,6 +18,7 @@ import { saveFeedCache, getFeedCache, clearFeedCache } from "../../utils/feedCac
 import useSocket from "../../hooks/useSocket";
 const PAGE_SIZE = 10;
 const PULL_THRESHOLD = 50;
+const PULL_MAX = 90; // how far the feed can be dragged down
 
 const PostSkeleton = () => (
     <>
@@ -82,28 +83,10 @@ const TrendingFeed = ({ type = "trending" }) => {
     const [cursor, setCursor] = useState(null);
     const [page, setPage] = useState(1);
 
-    const draggingRef = useRef(false);
+    // Dragging is state, not a ref: the transform below reads it, so it has to re-render (#86)
+    const [dragging, setDragging] = useState(false);
     const startYRef = useRef(0);
     const feedContainerRef = useRef(null);
-
-    const springBack = (target = 0) => {
-        let position = pullDistance;
-        let velocity = 0;
-        const stiffness = 0.1;
-        const damping = 0.8;
-        const step = () => {
-            const force = (target - position) * stiffness;
-            velocity = velocity * damping + force;
-            position += velocity;
-            if (Math.abs(position - target) < 0.5 && Math.abs(velocity) < 0.5) {
-                setPullDistance(target);
-                return;
-            }
-            setPullDistance(position);
-            requestAnimationFrame(step);
-        };
-        requestAnimationFrame(step);
-    };
 
     // 1. fetchPosts defined FIRST
     const fetchPosts = useCallback(
@@ -169,7 +152,7 @@ const TrendingFeed = ({ type = "trending" }) => {
                 setLoadingPosts(false);
                 if (isRefresh) {
                     setIsRefreshing(false);
-                    springBack();
+                    setPullDistance(0);
                 }
             }
         },
@@ -262,33 +245,25 @@ const TrendingFeed = ({ type = "trending" }) => {
         }
     };
 
-    // Pull-to-refresh
-    const startPull = (y) => {
+    // Pull-to-refresh (touch only: a mouse released outside the feed left it "dragging")
+    const handleTouchStart = (e) => {
         if (feedContainerRef.current.scrollTop === 0 && !isRefreshing) {
-            draggingRef.current = true;
-            startYRef.current = y;
+            setDragging(true);
+            startYRef.current = e.touches[0].clientY;
         }
     };
-    const movePull = (y) => {
-        if (!draggingRef.current) return;
-        const diff = y - startYRef.current;
-        if (diff > 0) setPullDistance(diff / 2);
+    const handleTouchMove = (e) => {
+        if (!dragging) return;
+        // Follows the finger both ways, capped, so dragging back up undoes the pull
+        const diff = e.touches[0].clientY - startYRef.current;
+        setPullDistance(Math.min(Math.max(diff, 0) / 2, PULL_MAX));
     };
-    const endPull = () => {
-        if (!draggingRef.current) return;
-        draggingRef.current = false;
-        if (pullDistance > PULL_THRESHOLD) {
-            fetchPosts(true, false);
-        } else {
-            springBack();
-        }
+    const handleTouchEnd = () => {
+        if (!dragging) return;
+        setDragging(false);
+        if (pullDistance > PULL_THRESHOLD) fetchPosts(true, false);
+        setPullDistance(0); // eases back via the CSS transition; the spinner shows while refreshing
     };
-    const handleTouchStart = (e) => startPull(e.touches[0].clientY);
-    const handleTouchMove = (e) => movePull(e.touches[0].clientY);
-    const handleTouchEnd = () => endPull();
-    const handleMouseDown = (e) => startPull(e.clientY);
-    const handleMouseMove = (e) => movePull(e.clientY);
-    const handleMouseUp = () => endPull();
 
     // Post visibility filter
     const isPostVisible = useCallback(
@@ -375,15 +350,15 @@ const TrendingFeed = ({ type = "trending" }) => {
                     onTouchStart={handleTouchStart}
                     onTouchMove={handleTouchMove}
                     onTouchEnd={handleTouchEnd}
-                    onMouseDown={handleMouseDown}
-                    onMouseMove={handleMouseMove}
-                    onMouseUp={handleMouseUp}
+                    onTouchCancel={handleTouchEnd}
                     style={{
-                        transform: draggingRef.current ? `translateY(${pullDistance}px)` : "translateY(0px)",
-                        transition: draggingRef.current ? "none" : "transform 0.2s ease",
+                        transform: `translateY(${pullDistance}px)`,
+                        transition: dragging ? "none" : "transform 0.2s ease",
+                        // Stop the browser's own pull-to-refresh / bounce fighting this one
+                        overscrollBehaviorY: "contain",
                     }}
                 >
-                    {!isRefreshing && pullDistance > 10 && (
+                    {dragging && !isRefreshing && pullDistance > 10 && (
                         <div className={styles.refreshIndicator}>
                             {pullDistance > PULL_THRESHOLD ? "↻ Release to refresh" : "↓ Pull to refresh"}
                         </div>

@@ -909,3 +909,29 @@
 .countButton strong {
   font-weight: 700;
 }
+
+/* Phones: keep "N Followers · N Following" on one line; the action buttons give up
+   the space instead (they were 90–100% wide, which squeezed the counts onto two lines, #85) */
+@media (max-width: 640px) {
+  .membersCount {
+    flex-wrap: nowrap;
+    white-space: nowrap;
+    font-size: 13px;
+  }
+
+  .members {
+    width: auto;
+    flex: 1 0 auto;
+  }
+
+  .communityActions {
+    flex-wrap: wrap;
+    row-gap: 10px;
+  }
+
+  /* Don't shrink (at 320px they squashed to unreadable); wrap below the counts instead */
+  .actionButtons {
+    width: auto;
+    flex: 0 0 auto;
+  }
+}

@@ -25,6 +25,8 @@ const NotificationPage = () => {
   const [page, setPage] = useState(1);
   const [hasMore, setHasMore] = useState(true);
   const [loading, setLoading] = useState(false);
+  // Separate from `loading`: that one swaps the whole list for a loader (#80)
+  const [markingAll, setMarkingAll] = useState(false);
   const LIMIT = 20;
 
   // Fetch notifications (system + community)
@@ -161,7 +163,7 @@ const NotificationPage = () => {
 
   // Mark all as read (bulk, unified controller) - always update recipients array
   const markAllAsRead = async () => {
-    setLoading(true);
+    setMarkingAll(true);
     try {
       await api.post("/systemNotifications/read/all");
       setNotifications((prev) =>
@@ -175,7 +177,7 @@ const NotificationPage = () => {
     } catch (err) {
       console.error("Error marking all as read:", err);
     }
-    setLoading(false);
+    setMarkingAll(false);
   };
 
   // Delete all notifications (bulk, unified controller)
@@ -357,10 +359,10 @@ const NotificationPage = () => {
                   className="flex items-center gap-2 text-sm border cursor-pointer hover:bg-accent rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                   style={{
                     padding: "8px 12px",
-                    cursor: loading || !anyUnread ? "not-allowed" : "pointer",
+                    cursor: loading || markingAll || !anyUnread ? "not-allowed" : "pointer",
                   }}
                   onClick={markAllAsRead}
-                  disabled={loading || !anyUnread}
+                  disabled={loading || markingAll || !anyUnread}
                 >
                   <IoCheckmarkDoneSharp size={16} />
                   <span className={styles.buttonText}>

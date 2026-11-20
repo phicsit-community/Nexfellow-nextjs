@@ -16,6 +16,9 @@ import userImg from "./assets/Frame.svg";
 import timeAgo from "./../../utils/timeAgo";
 import { getNotificationIcon } from "./../../utils/notificationIcons";
 
+// Titles set in backend directMessageController — these are about a conversation with the sender
+const DM_TITLES = new Set(["New Message Request", "New Message", "Message Request Accepted"]);
+
 const NotificationReadPage = () => {
   const params = useParams();
   const id = params?.id;
@@ -109,6 +112,18 @@ const NotificationReadPage = () => {
   if (!notification) return <div className={styles.loading}>Loading...</div>;
 
   const senderName = notification?.sender?.name || "System";
+  // Message notifications open the chat with the sender (#84); Inbox reads this deep link and
+  // opens a pending request in the Requests tab
+  const sender = notification?.sender;
+  const conversationLink =
+    DM_TITLES.has(notification.title) && notification.senderModel === "User" && sender?._id
+      ? `/inbox?${new URLSearchParams({
+          userId: sender._id,
+          name: sender.name || "",
+          username: sender.username || "",
+          picture: sender.picture || "",
+        })}`
+      : null;
   const senderPic =
     notification?.sender?.picture || getNotificationIcon(notification) || userImg;
 
@@ -214,13 +229,23 @@ const NotificationReadPage = () => {
             <p>Notification ID: {notification._id}</p> •
             <p>Received: {timeAgo(notification.createdAt)}</p>•<p>Read</p>
           </span>
-          <button
-            className={styles.closeButton}
-            onClick={() => router.back()}
-            aria-label="Mark as Read and Close"
-          >
-            Mark as Read & Close
-          </button>
+          <div className={styles.footerActions}>
+            {conversationLink && (
+              <button
+                className={styles.closeButton}
+                onClick={() => router.push(conversationLink)}
+              >
+                Open conversation
+              </button>
+            )}
+            <button
+              className={styles.closeButton}
+              onClick={() => router.back()}
+              aria-label="Mark as Read and Close"
+            >
+              Mark as Read & Close
+            </button>
+          </div>
         </div>
       </div>
     </div>

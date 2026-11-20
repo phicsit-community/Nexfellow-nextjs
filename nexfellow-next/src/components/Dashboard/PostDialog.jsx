@@ -14,6 +14,7 @@ import { TbBox } from "react-icons/tb";
 import { IoClose, IoArrowBack } from "react-icons/io5";
 import styles from "./PostDialog.module.css";
 import { toast } from "sonner";
+import ConfirmDialog from "../ConfirmDialog/ConfirmDialog";
 import { motion, AnimatePresence } from "framer-motion";
 import api from "../../lib/axios";
 import { getSupportedEmojiVersion } from "../../utils/emojiSupport";
@@ -139,6 +140,7 @@ const PostDialog = ({ isOpen, onClose, onSubmit, post }) => {
   const [showDrafts, setShowDrafts] = useState(false);
   const [drafts, setDrafts] = useState([]);
   const [searchDraft, setSearchDraft] = useState("");
+  const [confirmClearDrafts, setConfirmClearDrafts] = useState(false);
   const [showProductPicker, setShowProductPicker] = useState(false);
   const [products, setProducts] = useState([]);
   const [productsLoading, setProductsLoading] = useState(false);
@@ -608,16 +610,16 @@ const PostDialog = ({ isOpen, onClose, onSubmit, post }) => {
     toast("Draft deleted");
   };
 
+  // Asked in-app (ConfirmDialog below) instead of window.confirm (#87)
   const clearAllDrafts = () => {
-    if (confirm("Are you sure you want to delete all drafts?")) {
-      drafts.forEach((d) => discardedDraftIdsRef.current.add(d.id));
-      updateStoredDrafts(() => []);
-      pruneDraftFiles([]).catch((e) =>
-        console.error("Error deleting draft attachments:", e)
-      );
-      draftIdRef.current = null;
-      toast("All drafts deleted");
-    }
+    drafts.forEach((d) => discardedDraftIdsRef.current.add(d.id));
+    updateStoredDrafts(() => []);
+    pruneDraftFiles([]).catch((e) =>
+      console.error("Error deleting draft attachments:", e)
+    );
+    draftIdRef.current = null;
+    setConfirmClearDrafts(false);
+    toast("All drafts deleted");
   };
 
   const formatDraftDate = (isoString) => {
@@ -721,7 +723,7 @@ const PostDialog = ({ isOpen, onClose, onSubmit, post }) => {
                 {drafts.length > 0 && (
                   <motion.button
                     className={styles.draftsClearButton}
-                    onClick={clearAllDrafts}
+                    onClick={() => setConfirmClearDrafts(true)}
                     whileTap={{ scale: 0.95 }}
                   >
                     Clear All
@@ -1238,6 +1240,14 @@ const PostDialog = ({ isOpen, onClose, onSubmit, post }) => {
             </motion.div>
           )}
         </AnimatePresence>
+        <ConfirmDialog
+          open={confirmClearDrafts}
+          onOpenChange={setConfirmClearDrafts}
+          title="Delete all drafts?"
+          description={`All ${drafts.length} saved draft${drafts.length === 1 ? "" : "s"} and their attachments will be removed from this device.`}
+          confirmLabel="Delete all"
+          onConfirm={clearAllDrafts}
+        />
       </motion.div>
     </AnimatePresence>
   );

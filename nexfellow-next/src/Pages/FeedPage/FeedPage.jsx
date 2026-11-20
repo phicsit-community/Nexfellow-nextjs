@@ -154,12 +154,12 @@ const FeedPage = () => {
                 )}
               </div>
               <div className={styles.inputBox}>
-                <input
-                  type="text"
-                  placeholder="What are you working on?"
-                  className={styles.postInput}
-                  readOnly
-                />
+                {/* A button, not a read-only input: it only opens the composer (the row's onClick),
+                    Enter/Space now work, and there's no native text field for a browser's dark
+                    mode or extensions to paint a grey box into (#88) */}
+                <button type="button" className={styles.postInput}>
+                  What are you working on?
+                </button>
               </div>
             </div>
             <div className={styles.postActions}>

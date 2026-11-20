@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { toast } from "sonner";
 import api from "../../lib/axios";
 import styles from "./Moderators.module.css";
 import ModeratorCard from "./ModeratorCard";
@@ -61,11 +62,11 @@ const AssignedMembersView = ({ communityId }) => {
                 newOwnerId: selectedUser._id,
             });
 
-            alert("Ownership transferred successfully");
+            toast.success("Ownership transferred successfully");
             window.location.reload();
         } catch (err) {
             console.error("Transfer failed", err);
-            alert("Ownership transfer failed");
+            toast.error("Ownership transfer failed");
         }
     };
 

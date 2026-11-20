@@ -51,8 +51,14 @@ function timeAgo(dateString) {
     return `${Math.floor(diff / 31536000)}${unitAbbreviationMap.years} ago`;
 }
 
-const BookmarkPostCard = ({ data, bookmark, path = "post" }) => {
+const BookmarkPostCard = ({ data, bookmark, path = "post", onRemove }) => {
     const [expanded, setExpanded] = useState(false);
+    const [removing, setRemoving] = useState(false);
+    // On success the list unmounts this card, so only a failure needs to re-enable it
+    const handleRemove = () => {
+        setRemoving(true);
+        onRemove().catch(() => setRemoving(false));
+    };
     const isLongContent = data.content && data.content.length > 120;
 
     return (
@@ -102,7 +108,16 @@ const BookmarkPostCard = ({ data, bookmark, path = "post" }) => {
                         </div>
                     </div>
                 </div>
-                <PiBookmarkSimpleDuotone className={styles.feedBookmarkIcon} />
+                <button
+                    type="button"
+                    className={styles.feedBookmarkBtn}
+                    onClick={handleRemove}
+                    disabled={!onRemove || removing}
+                    aria-label="Remove from saved"
+                    title="Remove from saved"
+                >
+                    <PiBookmarkSimpleFill className={styles.feedBookmarkIcon} />
+                </button>
             </div>
 
             <div className={styles.feedContent}>

@@ -3,8 +3,13 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import './launches.css';
 import PrivateLayout from '../../layouts/PrivateLayout';
+import PrivateRoutes from '@/utils/PrivateRoutes';
 import api from '@/lib/axios';
 import { useSelector } from 'react-redux';
+import { useRouter } from 'next/navigation';
+import { toast } from 'sonner';
+import Link from 'next/link';
+import { getProfilePath } from '@/utils/profilePath';
 
 // ─── Constants ───────────────────────────────────────────────────────────────
 
@@ -122,8 +127,25 @@ function launchLabel(round) {
   return `${ORDINALS[Math.min((round || 1) - 1, ORDINALS.length - 1)]} launch`;
 }
 
+// http(s) with a dotted host. Old submissions hold values like "https://aa", which
+// sent "Visit Website" somewhere the maker never entered (#76).
 function isUrl(str) {
-  return str && (str.startsWith('http://') || str.startsWith('https://'));
+  try {
+    const url = new URL(str);
+    return (url.protocol === 'https:' || url.protocol === 'http:') && url.hostname.includes('.');
+  } catch {
+    return false;
+  }
+}
+
+// Avatars and names open that person's profile (#69); plain wrapper if the account is gone
+function ProfileLink({ user, className, children }) {
+  if (!user?.username) return className ? <div className={className}>{children}</div> : <>{children}</>;
+  return (
+    <Link href={getProfilePath(user)} className={`dpv-profile-link ${className || ''}`}>
+      {children}
+    </Link>
+  );
 }
 
 function groupByDate(products) {
@@ -251,6 +273,8 @@ function ProductRow({ product, rank, voted, votes, onVote, onClick }) {
         <button
           className={`lp-vote-btn${voted ? ' voted' : ''}`}
           onClick={e => { e.stopPropagation(); onVote(product._id); }}
+          aria-pressed={voted}
+          title={voted ? 'Upvoted. Click to remove your upvote' : 'Upvote'}
         >
           <span className="lp-vote-arr"><UpvoteIcon /></span>
           <span className="lp-vote-num">{votes}</span>
@@ -483,11 +507,13 @@ function ProductDetail({ productId, onBack, onVote, voted, votes, onVoteInit }) 
     setReportError('');
     setReportSubmitting(true);
     try {
-      await api.post('/reports/create', {
+      // Router is mounted at /report; "/reports/create" 404'd on every submit (#75)
+      await api.post('/report/create', {
         authorId: ownerId,
         type: 'Account',
         category: reportCategory,
-        description: reportDesc.trim() || undefined,
+        // Reports have no product field, so name the launch for whoever reviews it
+        description: [`Launch: ${data.product.name} (${data.product._id})`, reportDesc.trim()].filter(Boolean).join('\n'),
       });
       setReportDone(true);
     } catch (err) {
@@ -545,6 +571,7 @@ function ProductDetail({ productId, onBack, onVote, voted, votes, onVoteInit }) 
         tags: reviewTags,
       });
       setReviewSuccess(true);
+      toast.success('Your review has been submitted successfully!');
       setReviewText('');
       setReviewRating(0);
       setReviewTags([]);
@@ -593,14 +620,18 @@ function ProductDetail({ productId, onBack, onVote, voted, votes, onVoteInit }) 
                 </div>
               </div>
               <div className="dpv-hero-right">
-                <div
+                {/* Upvote-only by design; clicking again removes it, so say so (#68) */}
+                <button
+                  type="button"
                   className={`dpv-vote-badge${voted ? ' voted' : ''}`}
                   onClick={() => onVote && onVote(product._id)}
+                  aria-pressed={voted}
+                  title={voted ? 'Upvoted. Click to remove your upvote' : 'Upvote this launch'}
                 >
                   <span className="dpv-vote-arr"><UpvoteIcon /></span>
                   <span className="dpv-vote-count">{votes ?? product.upvoteCount ?? 0}</span>
-                  <span className="dpv-vote-label">Hot Product</span>
-                </div>
+                  <span className="dpv-vote-label">{voted ? 'Upvoted · Undo' : 'Upvote'}</span>
+                </button>
                 {isUrl(product.productUrl) && (
                   <a href={product.productUrl} target="_blank" rel="noopener noreferrer" className="dpv-visit-btn">
                     ↗ Visit Product
@@ -664,13 +695,12 @@ function ProductDetail({ productId, onBack, onVote, voted, votes, onVoteInit }) 
               </section>
             )}
 
-            {/* Write a Review */}
-            {isLoggedIn && !isOwner && (
+            {/* Write a Review — gone once you've reviewed: your review shows in the list below and
+                submitting confirms with a toast, instead of a card that sat there taking space (#74) */}
+            {isLoggedIn && !isOwner && !alreadyReviewed && (
               <section className="dpv-section">
                 <div className="dpv-section-label">WRITE A REVIEW</div>
-                {alreadyReviewed ? (
-                  <div className="dpv-review-done">✅ You have already reviewed this product. Thanks for your feedback!</div>
-                ) : (
+                {(
                   <div className="dpv-write-review">
                     {/* Star picker */}
                     <div className="dpv-star-row">
@@ -752,21 +782,23 @@ function ProductDetail({ productId, onBack, onVote, voted, votes, onVoteInit }) 
                   return (
                     <div key={r._id} className="dpv-review-card">
                       <div className="dpv-review-top">
-                        {isUrl(r.reviewer?.picture) ? (
-                          <img
-                            src={r.reviewer.picture}
-                            alt=""
-                            className="dpv-review-av"
-                            style={{ objectFit: 'cover', borderRadius: '50%' }}
-                          />
-                        ) : (
-                          <div className="dpv-review-av" style={{ background: colorFromStr(reviewerName) }}>
-                            {initials}
-                          </div>
-                        )}
+                        <ProfileLink user={r.reviewer}>
+                          {isUrl(r.reviewer?.picture) ? (
+                            <img
+                              src={r.reviewer.picture}
+                              alt=""
+                              className="dpv-review-av"
+                              style={{ objectFit: 'cover', borderRadius: '50%' }}
+                            />
+                          ) : (
+                            <div className="dpv-review-av" style={{ background: colorFromStr(reviewerName) }}>
+                              {initials}
+                            </div>
+                          )}
+                        </ProfileLink>
                         <div className="dpv-review-user">
                           <div className="dpv-review-name">
-                            {reviewerName}
+                            <ProfileLink user={r.reviewer}>{reviewerName}</ProfileLink>
                             {r.reviewer?.username && (
                               <span className="dpv-review-meta"> · {timeAgo(r.createdAt)}</span>
                             )}
@@ -835,14 +867,16 @@ function ProductDetail({ productId, onBack, onVote, voted, votes, onVoteInit }) 
                               <div key={rootRep._id} className="dpv-reply-thread">
                                 {/* Root reply */}
                                 <div className="dpv-reply-item">
-                                  {isUrl(rootRep.author?.picture) ? (
-                                    <img src={rootRep.author.picture} alt="" className="dpv-reply-av" style={{ objectFit: 'cover', borderRadius: '50%' }} />
-                                  ) : (
-                                    <div className="dpv-reply-av" style={{ background: colorFromStr(rootName) }}>{rootInitials}</div>
-                                  )}
+                                  <ProfileLink user={rootRep.author}>
+                                    {isUrl(rootRep.author?.picture) ? (
+                                      <img src={rootRep.author.picture} alt="" className="dpv-reply-av" style={{ objectFit: 'cover', borderRadius: '50%' }} />
+                                    ) : (
+                                      <div className="dpv-reply-av" style={{ background: colorFromStr(rootName) }}>{rootInitials}</div>
+                                    )}
+                                  </ProfileLink>
                                   <div className="dpv-reply-body">
                                     <div className="dpv-reply-name">
-                                      {rootName}
+                                      <ProfileLink user={rootRep.author}>{rootName}</ProfileLink>
                                       <span className="dpv-review-meta"> · {timeAgo(rootRep.createdAt)}</span>
                                     </div>
                                     <div className="dpv-reply-text">{rootRep.content}</div>
@@ -882,14 +916,16 @@ function ProductDetail({ productId, onBack, onVote, voted, votes, onVoteInit }) 
                                       const childInitials = childName.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase();
                                       return (
                                         <div key={child._id} className="dpv-reply-item dpv-reply-child">
-                                          {isUrl(child.author?.picture) ? (
-                                            <img src={child.author.picture} alt="" className="dpv-reply-av dpv-reply-av-sm" style={{ objectFit: 'cover', borderRadius: '50%' }} />
-                                          ) : (
-                                            <div className="dpv-reply-av dpv-reply-av-sm" style={{ background: colorFromStr(childName) }}>{childInitials}</div>
-                                          )}
+                                          <ProfileLink user={child.author}>
+                                            {isUrl(child.author?.picture) ? (
+                                              <img src={child.author.picture} alt="" className="dpv-reply-av dpv-reply-av-sm" style={{ objectFit: 'cover', borderRadius: '50%' }} />
+                                            ) : (
+                                              <div className="dpv-reply-av dpv-reply-av-sm" style={{ background: colorFromStr(childName) }}>{childInitials}</div>
+                                            )}
+                                          </ProfileLink>
                                           <div className="dpv-reply-body">
                                             <div className="dpv-reply-name">
-                                              {childName}
+                                              <ProfileLink user={child.author}>{childName}</ProfileLink>
                                               <span className="dpv-review-meta"> · {timeAgo(child.createdAt)}</span>
                                             </div>
                                             <div className="dpv-reply-text">{child.content}</div>
@@ -996,7 +1032,8 @@ function ProductDetail({ productId, onBack, onVote, voted, votes, onVoteInit }) 
           {/* ══ Right sidebar ══ */}
           <div className="dpv-sidebar">
 
-            {/* Box 1 — CTA card */}
+            {/* Box 1 — CTA card (only when there's somewhere to send people) */}
+            {(isUrl(product.productUrl) || isUrl(product.demoVideo)) && (
             <div className="dpv-cta-card">
               <div className="dpv-cta-title">Ready to try {product.name}?</div>
               {isUrl(product.productUrl) && (
@@ -1022,11 +1059,12 @@ function ProductDetail({ productId, onBack, onVote, voted, votes, onVoteInit }) 
                 </a>
               )}
             </div>
+            )}
 
             {/* Box 2 — Maker card */}
             <div className="dpv-card">
               <div className="dpv-card-label">MAKER</div>
-              <div className="dpv-builder-row">
+              <ProfileLink user={product.owner} className="dpv-builder-row">
                 {isUrl(product.owner?.picture) ? (
                   <img
                     src={product.owner.picture}
@@ -1045,7 +1083,7 @@ function ProductDetail({ productId, onBack, onVote, voted, votes, onVoteInit }) 
                     {product.owner?.bio || `${launchLabel(product.reviewRound)} founder on NexFellow.`}
                   </div>
                 </div>
-              </div>
+              </ProfileLink>
               {isLoggedIn && !isOwner && (
                 <button
                   className={`dpv-follow-btn${isFollowing ? ' following' : ''}`}
@@ -1168,7 +1206,17 @@ function ProductDetail({ productId, onBack, onVote, voted, votes, onVoteInit }) 
 
 // ─── Main launches page ───────────────────────────────────────────────────────
 
+// Launches API is public, so nothing else bounces signed-out visitors (e.g. from the landing footer, #81)
 export default function LaunchesPage() {
+  return (
+    <PrivateRoutes>
+      <LaunchesView />
+    </PrivateRoutes>
+  );
+}
+
+function LaunchesView() {
+  const router = useRouter();
   const [activeTab, setActiveTab] = useState('Weekly');
   const [launchOpen, setLaunchOpen] = useState(true);
   const [selectedProductId, setSelectedProductId] = useState(null);
@@ -1398,7 +1446,7 @@ export default function LaunchesPage() {
                   <>
                     <div className="lps-launch-title">Launch Your Product</div>
                     <div className="lps-launch-desc">Get feedback from builders, makers, and adopters</div>
-                    <button className="lps-submit-btn">Submit to Launches</button>
+                    <button className="lps-submit-btn" onClick={() => router.push('/my-products?new=1')}>Submit to Launches</button>
                   </>
                 )}
               </div>

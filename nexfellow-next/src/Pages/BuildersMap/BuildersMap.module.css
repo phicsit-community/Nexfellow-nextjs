@@ -817,6 +817,14 @@
     background: #252836 !important;
 }
 
+/* Touch screens pinch to zoom and rarely want fullscreen, so the buttons only took space.
+   Kept with a mouse/keyboard, where they're the accessible way to zoom (#89). */
+@media (hover: none) and (pointer: coarse) {
+    .mapControls {
+        display: none !important;
+    }
+}
+
 /* ── Dark Theme ─────────────────────────────────────────────────────────────── */
 
 :global(.dark) .page {
