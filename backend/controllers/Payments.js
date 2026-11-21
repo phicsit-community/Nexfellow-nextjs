@@ -1,7 +1,7 @@
 const DodoPayments = require("dodopayments");
 const User = require("../models/userModel");
 const Subscription = require("../models/subscriptionModel");
-const { PLANS, VALID_PLAN_IDS, VALID_INTERVALS } = require("../constants/plans");
+const { PLANS, VALID_PLAN_IDS, VALID_INTERVALS, ADMIN_GRANT_EVENT } = require("../constants/plans");
 const { CREDIT_PACKS, VALID_PACK_IDS } = require("../constants/creditPacks");
 const MailSender = require("../utils/mailSender");
 const CreditService = require("../services/creditService");
@@ -259,7 +259,15 @@ async function activateSubscription(data, meta, eventType, webhookId) {
     eventType,
   };
 
-  await Promise.all([user.save(), Subscription.create(subscriptionRecord)]);
+  await Promise.all([
+    user.save(),
+    Subscription.create(subscriptionRecord),
+    // A paid plan replaces any admin-granted one
+    Subscription.updateMany(
+      { userId: user._id, eventType: ADMIN_GRANT_EVENT, status: "active" },
+      { status: "cancelled" }
+    ),
+  ]);
 
   // Grant plan credits for this billing period (trimming any balance above the
   // plan's rollover cap first — see subscriptionCreditGrant.js).

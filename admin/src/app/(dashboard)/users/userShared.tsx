@@ -29,10 +29,11 @@ export interface User {
     };
 }
 
-export const PLAN_META: Record<Plan, { label: string; className: string }> = {
-    free: { label: "Free", className: "bg-gray-100 text-gray-600 ring-gray-200" },
-    builder_pro: { label: "Builder Pro", className: "bg-blue-50 text-blue-700 ring-blue-200" },
-    founder: { label: "Founder", className: "bg-orange-50 text-orange-700 ring-orange-200" },
+// credits / rolloverCap mirror backend/constants/plans.js
+export const PLAN_META: Record<Plan, { label: string; className: string; credits: number; rolloverCap?: number }> = {
+    free: { label: "Free", className: "bg-gray-100 text-gray-600 ring-gray-200", credits: 30 },
+    builder_pro: { label: "Builder Pro", className: "bg-blue-50 text-blue-700 ring-blue-200", credits: 200, rolloverCap: 100 },
+    founder: { label: "Founder", className: "bg-orange-50 text-orange-700 ring-orange-200", credits: 600, rolloverCap: 300 },
 };
 
 export const time = (date?: string | null) => (date ? new Date(date).getTime() : 0);

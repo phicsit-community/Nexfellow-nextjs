@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { FiX, FiMail, FiTrash2, FiCopy, FiCheck, FiExternalLink } from "react-icons/fi";
 import { authFetch } from "@/hooks/useAuth";
+import PlanAccess from "./PlanAccess";
 import { Avatar, PLAN_META, formatDate, formatDateTime, timeAgo, type Plan, type User } from "./userShared";
 
 interface UserDetails {
@@ -20,6 +21,8 @@ interface UserDetails {
         isCommunityAccount: boolean;
         verified: boolean;
         accountType: "individual" | "community" | null;
+        paysThroughDodo: boolean;
+        monthlyCredits: boolean;
     };
     profile: {
         bio: string;
@@ -63,6 +66,7 @@ interface UserDrawerProps {
     token: string | null;
     onClose: () => void;
     onDelete: (id: string) => void;
+    onUserUpdated: (user: User) => void;
 }
 
 // "20 Jul 2026 (3d ago)", or just the date once timeAgo itself falls back to one
@@ -170,7 +174,7 @@ const Skeleton = () => (
     </div>
 );
 
-const UserDrawer = ({ user, isOnline, now, apiUrl, token, onClose, onDelete }: UserDrawerProps) => {
+const UserDrawer = ({ user, isOnline, now, apiUrl, token, onClose, onDelete, onUserUpdated }: UserDrawerProps) => {
     const [details, setDetails] = useState<UserDetails | null>(null);
     const [detailsFor, setDetailsFor] = useState<string | null>(null);
     const [error, setError] = useState<string | null>(null);
@@ -344,6 +348,22 @@ const UserDrawer = ({ user, isOnline, now, apiUrl, token, onClose, onDelete }: U
                                         </Row>
                                     </dl>
                                 </Card>
+                            </section>
+
+                            <section>
+                                <SectionTitle>Plan access</SectionTitle>
+                                {/* Remount after a change so the form starts from the new plan; the
+                                    row updates before details refetch, so monthlyCredits is keyed too */}
+                                <PlanAccess
+                                    key={`${user.plan}:${user.subscriptionExpiresAt}:${d.account.monthlyCredits}`}
+                                    user={user}
+                                    paysThroughDodo={d.account.paysThroughDodo}
+                                    hasMonthlyCredits={d.account.monthlyCredits}
+                                    now={now}
+                                    apiUrl={apiUrl}
+                                    token={token}
+                                    onUpdated={onUserUpdated}
+                                />
                             </section>
 
                             {d.profile && (

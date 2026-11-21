@@ -236,6 +236,8 @@ export default function Wallet() {
   }
 
   const tier = profile?.subscriptionTier ?? "free";
+  // Plan granted by an admin: no Dodo billing to manage, cancel or renew
+  const comped = tier !== "free" && !profile?.billedByDodo;
   const plan = PLAN_INFO[tier] ?? PLAN_INFO.free;
   const nextPlan = plan.next ? PLAN_INFO[plan.next] : null;
   const earnedThisWeek = summary?.earnedThisWeek ?? 0;
@@ -256,7 +258,7 @@ export default function Wallet() {
             <p style={{ fontSize: 11, fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase", color: tk.textMuted, marginBottom: 4 }}>
               Total Credit Balance
             </p>
-            {(profile?.subscriptionExpiresAt || profile?.nextFreeCreditGrantAt) && (
+            {!comped && (profile?.subscriptionExpiresAt || profile?.nextFreeCreditGrantAt) && (
               <p style={{ fontSize: 12, color: tk.textMuted, marginBottom: 12 }}>
                 {profile.subscriptionExpiresAt
                   ? `Resets ${formatDate(profile.subscriptionExpiresAt)}`
@@ -332,7 +334,7 @@ export default function Wallet() {
           }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 4 }}>
               <p style={{ fontSize: 16, fontWeight: 700, color: tk.textPrimary }}>{plan.name}</p>
-              {tier !== "free" && (
+              {tier !== "free" && !comped && (
                 <button
                   onClick={handleManageBilling}
                   disabled={portalLoading}
@@ -343,7 +345,7 @@ export default function Wallet() {
               )}
             </div>
             <p style={{ fontSize: 12, color: tk.textSecondary, marginBottom: 16 }}>
-              {tier === "free" ? "No card required" : `${profile.subscriptionInterval === "annual" ? "Annual" : "Monthly"} plan`}
+              {tier === "free" ? "No card required" : comped ? "Complimentary plan" : `${profile.subscriptionInterval === "annual" ? "Annual" : "Monthly"} plan`}
             </p>
 
             <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 20 }}>
@@ -355,7 +357,7 @@ export default function Wallet() {
             <div style={{ flex: 1 }}>
               {profile?.subscriptionExpiresAt ? (
                 <p style={{ fontSize: 12, color: tk.textMuted, marginBottom: 16 }}>
-                  Renews {formatDate(profile.subscriptionExpiresAt)}
+                  {comped ? "Access until" : "Renews"} {formatDate(profile.subscriptionExpiresAt)}
                 </p>
               ) : profile?.nextFreeCreditGrantAt && (
                 <p style={{ fontSize: 12, color: tk.textMuted, marginBottom: 16 }}>
@@ -400,7 +402,7 @@ export default function Wallet() {
                   Upgrade plan →
                 </button>
               </Link>
-            ) : (
+            ) : !comped && (
               <button
                 onClick={handleManageBilling}
                 disabled={portalLoading}

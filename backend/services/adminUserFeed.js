@@ -169,7 +169,7 @@ const getAdminUserDetails = async (userId) => {
     await Promise.all([
       User.findById(userId)
         .select(
-          "googleId githubId linkedinId twitterId facebookId followers following followedCommunities isOnboarded isCommunityAccount verified"
+          "googleId githubId linkedinId twitterId facebookId followers following followedCommunities isOnboarded isCommunityAccount verified lastSubscriptionCreditGrantAt +dodoSubscriptionId"
         )
         .populate({ path: "profile", select: "referralCodeString totalUsersReferred" })
         .lean(),
@@ -220,6 +220,10 @@ const getAdminUserDetails = async (userId) => {
       isCommunityAccount: !!extra.isCommunityAccount,
       verified: !!extra.verified,
       accountType: onboarding?.accountType || null,
+      // Plan is billed by Dodo, so admins can't grant or revoke it here
+      paysThroughDodo: !!extra.dodoSubscriptionId && getEffectiveTier(user) !== "free",
+      // Admin-granted plan whose credits arrive monthly (annualCreditGrantCron)
+      monthlyCredits: !!extra.lastSubscriptionCreditGrantAt && getEffectiveTier(user) !== "free",
     },
     profile: onboarding
       ? {

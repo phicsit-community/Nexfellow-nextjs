@@ -64,6 +64,9 @@ const UsersPage = () => {
     const [now, setNow] = useState(() => Date.now());
     const [selectedId, setSelectedId] = useState<string | null>(null);
     const closeDrawer = useCallback(() => setSelectedId(null), []);
+    const replaceUser = useCallback((row: User) => {
+        setData(prev => prev.map(u => (u._id === row._id ? row : u)));
+    }, []);
     // Lets socket handlers see the current rows without resubscribing
     const knownIds = useRef<Set<string>>(new Set());
 
@@ -674,6 +677,7 @@ const UsersPage = () => {
                     token={token}
                     onClose={closeDrawer}
                     onDelete={deleteUser}
+                    onUserUpdated={replaceUser}
                 />
             )}
         </div>

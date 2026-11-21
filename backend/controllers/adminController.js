@@ -30,6 +30,10 @@ const NotificationService = require("../utils/notificationService");
 const Notification = require("../models/Notification");
 const CreditService = require("../services/creditService");
 const { PENALTY_CODES } = require("../constants/creditEvents");
+const Subscription = require("../models/subscriptionModel");
+const { PLANS, VALID_PLAN_IDS, ADMIN_GRANT_EVENT } = require("../constants/plans");
+const { getEffectiveTier } = require("../utils/planUtils");
+const { grantSubscriptionCredits } = require("../services/subscriptionCreditGrant");
 
 module.exports.adminlogin = async (req, res) => {
   let { email, password } = req.body;
@@ -688,6 +692,93 @@ module.exports.getRegisteredUsersByAdmin = async (req, res) => {
     console.error(err);
     res.status(500).json({ message: "Server Error" });
   }
+};
+
+// Grants a paid plan without a Dodo payment (comp), or revokes one with
+// plan "free". Users paying through Dodo are refused: Dodo's next webhook
+// would overwrite the change, and revoking wouldn't stop their billing.
+module.exports.setUserPlan = async (req, res) => {
+  const { userId } = req.params;
+  const { plan, expiresAt, monthlyCredits = false } = req.body;
+
+  if (!mongoose.isValidObjectId(userId)) {
+    return res.status(404).json({ message: "User not found" });
+  }
+  if (plan !== "free" && !VALID_PLAN_IDS.includes(plan)) {
+    return res.status(400).json({ message: "plan must be one of: free, " + VALID_PLAN_IDS.join(", ") });
+  }
+
+  const now = new Date();
+  let expiry = null;
+  if (plan !== "free") {
+    expiry = new Date(expiresAt);
+    if (!expiresAt || Number.isNaN(expiry.getTime()) || expiry <= now) {
+      return res.status(400).json({ message: "expiresAt must be a future date" });
+    }
+  }
+
+  const user = await userModel.findById(userId).select("+dodoSubscriptionId");
+  if (!user) return res.status(404).json({ message: "User not found" });
+  if (user.dodoSubscriptionId && getEffectiveTier(user) !== "free") {
+    return res.status(409).json({
+      message: "This user pays through Dodo. Change or cancel their plan in Dodo instead.",
+    });
+  }
+
+  // Extending a grant that already has monthly credits keeps its schedule
+  // (annualCreditGrantCron counts from lastSubscriptionCreditGrantAt), so
+  // credits are only added now when monthly credits are newly switched on.
+  const creditsContinue =
+    monthlyCredits && getEffectiveTier(user) !== "free" && !!user.lastSubscriptionCreditGrantAt;
+
+  user.subscriptionTier = plan;
+  user.subscriptionExpiresAt = expiry;
+  user.subscriptionInterval = null;
+  // Any Dodo subscription left here has lapsed (active ones were refused above)
+  user.dodoSubscriptionId = null;
+  // A stale anchor would make the cron back-pay months; it's set again once
+  // this grant's first credits land
+  if (!creditsContinue) user.lastSubscriptionCreditGrantAt = null;
+  user.verificationBadge = plan !== "free";
+  user.planBadge = PLANS[plan].badge;
+
+  // A new grant replaces the old one, so history keeps one active comp at most
+  await Subscription.updateMany(
+    { userId, eventType: ADMIN_GRANT_EVENT, status: "active" },
+    { status: "cancelled" }
+  );
+  const grant =
+    plan === "free"
+      ? null
+      : await Subscription.create({
+          userId,
+          plan,
+          status: "active",
+          startsAt: now,
+          expiresAt: expiry,
+          eventType: ADMIN_GRANT_EVENT,
+        });
+  await user.save();
+
+  let creditError = null;
+  if (grant && monthlyCredits && !creditsContinue) {
+    try {
+      await grantSubscriptionCredits({
+        userId,
+        planId: plan,
+        idempotencyKey: `SUBSCRIPTION_CREDIT_GRANT:${ADMIN_GRANT_EVENT}:${grant._id}`,
+        source: "admin",
+        adminNote: `Granted with ${plan} plan until ${expiry.toISOString().slice(0, 10)} by admin ${req.adminId}`,
+      });
+      // Anchor the monthly schedule only once this month's credits landed
+      await userModel.updateOne({ _id: userId }, { $set: { lastSubscriptionCreditGrantAt: now } });
+    } catch (err) {
+      console.error(`Admin plan grant credits failed for ${userId}:`, err.message);
+      creditError = "Plan saved, but adding the credits failed.";
+    }
+  }
+
+  return res.status(200).json({ ...(await getAdminUserDetails(userId)), creditError });
 };
 
 module.exports.getUserDetails = async (req, res) => {

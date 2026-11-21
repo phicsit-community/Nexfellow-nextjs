@@ -46,4 +46,7 @@ const PLANS = Object.freeze({
 const VALID_PLAN_IDS = Object.keys(PLANS).filter((p) => p !== "free");
 const VALID_INTERVALS = ["monthly", "annual"];
 
-module.exports = { PLANS, VALID_PLAN_IDS, VALID_INTERVALS };
+// Subscription.eventType for plans an admin grants without a Dodo payment
+const ADMIN_GRANT_EVENT = "admin_grant";
+
+module.exports = { PLANS, VALID_PLAN_IDS, VALID_INTERVALS, ADMIN_GRANT_EVENT };

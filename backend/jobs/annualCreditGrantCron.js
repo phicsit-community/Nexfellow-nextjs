@@ -19,16 +19,20 @@ function addMonthsClamped(date, months) {
 // 04:00 UTC and grants the missed in-between months to active annual
 // subscribers, catching up one month at a time (idempotent per due date) if
 // it ever falls behind — same safety-net pattern as subscriptionExpiryCron.
+// Admin-granted plans with monthly credits (no Dodo subscription, so no
+// renewal webhook at all) get their monthly credits the same way.
+const DAY_MS = 24 * 60 * 60 * 1000;
+
 module.exports = async function annualCreditGrantCron() {
   try {
     const now = new Date();
 
     const users = await User.find({
-      subscriptionInterval: "annual",
       subscriptionTier: { $in: ["builder_pro", "founder"] },
       subscriptionExpiresAt: { $gt: now },
       lastSubscriptionCreditGrantAt: { $ne: null },
-    });
+      $or: [{ subscriptionInterval: "annual" }, { dodoSubscriptionId: null }],
+    }).select("+dodoSubscriptionId");
 
     for (const user of users) {
       const plan = PLANS[user.subscriptionTier];
@@ -37,14 +41,17 @@ module.exports = async function annualCreditGrantCron() {
       let nextDue = addMonthsClamped(user.lastSubscriptionCreditGrantAt, 1);
       let granted = false;
 
-      // Stop before expiresAt — the renewal webhook grants that month's
-      // credits itself and resets lastSubscriptionCreditGrantAt, so granting
-      // here too would double up right at the boundary.
-      while (nextDue <= now && nextDue < user.subscriptionExpiresAt) {
+      // Stop a day short of expiresAt — the renewal webhook grants that
+      // month's credits itself and resets lastSubscriptionCreditGrantAt, so
+      // granting here too would double up right at the boundary. An admin
+      // grant ending that day shouldn't get a fresh month's credits either.
+      const lastDue = new Date(user.subscriptionExpiresAt.getTime() - DAY_MS);
+      while (nextDue <= now && nextDue < lastDue) {
         await grantSubscriptionCredits({
           userId: user._id,
           planId: user.subscriptionTier,
           idempotencyKey: `SUBSCRIPTION_CREDIT_GRANT:${user._id}:${nextDue.toISOString().slice(0, 10)}`,
+          source: user.dodoSubscriptionId ? "payment" : "admin",
         });
         user.lastSubscriptionCreditGrantAt = nextDue;
         granted = true;

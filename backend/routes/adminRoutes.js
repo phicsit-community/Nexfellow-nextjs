@@ -64,6 +64,9 @@ router
   .route("/users/:userId/details")
   .get(isAdmin, catchAsync(admin.getUserDetails));
 router
+  .route("/users/:userId/plan")
+  .put(isAdmin, catchAsync(admin.setUserPlan));
+router
   .route("/toggleCommunityCreator")
   .post(isAdmin, catchAsync(admin.toggleCommunityCreatorAccount));
 router

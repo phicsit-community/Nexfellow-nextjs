@@ -494,7 +494,7 @@ module.exports.logout = (req, res) => {
 
 module.exports.profile = async (req, res) => {
   // console.log('Inside profile');
-  const user = await User.findById(req.userId);
+  const user = await User.findById(req.userId).select("+dodoSubscriptionId");
   if (!user) {
     throw new ExpressError("user not found", 400);
   }
@@ -529,6 +529,8 @@ module.exports.profile = async (req, res) => {
     subscriptionTier: user.subscriptionTier,
     subscriptionExpiresAt: user.subscriptionExpiresAt,
     subscriptionInterval: user.subscriptionInterval,
+    // false for admin-granted plans: there is no Dodo billing to manage
+    billedByDodo: !!user.dodoSubscriptionId,
     nextFreeCreditGrantAt: user.nextFreeCreditGrantAt,
   };
   res.status(200).json(userFullDetails);
