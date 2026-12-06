@@ -1,6 +1,6 @@
 const nodemailer = require('nodemailer');
 
-const mailSender = async (email, title, body) => {
+const mailSender = async (email, title, body, { waitForAcceptance = false } = {}) => {
     let config = {
         host: 'smtp.hostinger.com', // Hostinger SMTP server
         port: 465, // Port for secure SMTP
@@ -21,8 +21,10 @@ const mailSender = async (email, title, body) => {
         html: body,
     };
 
-    transporter.sendMail(mailOptions)
-    .then(() => console.log('email sent'))
+    const send = transporter.sendMail(mailOptions);
+    if (waitForAcceptance) return send;
+
+    send.then(() => console.log('email sent'))
     .catch((err) => console.log(err));       
 
 };

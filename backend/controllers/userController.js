@@ -901,8 +901,23 @@ module.exports.contactUs = async (req, res) => {
     throw new ExpressError("missing fields", 400);
   }
   const emailBody = `Name: ${firstName} ${lastName}\nEmail: ${email}\nPhone Number: ${phoneNumber}\nMessage: ${message}`;
-  const receiver = process.env.CONTACT_EMAIL || email;
-  mailSender(receiver, subject, emailBody);
+  const receiver = process.env.CONTACT_EMAIL?.trim();
+  if (!receiver) {
+    throw new ExpressError("The contact form is temporarily unavailable.", 503);
+  }
+
+  let delivery;
+  try {
+    delivery = await mailSender(receiver, subject, emailBody, {
+      waitForAcceptance: true,
+    });
+  } catch (error) {
+    console.warn("Contact form mail transport failed", error?.code);
+  }
+
+  if (!delivery?.accepted?.length) {
+    throw new ExpressError("We could not send your message. Please try again.", 503);
+  }
   res.status(200).json("contact us");
 };
 
